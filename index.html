@@ -10699,13 +10699,14 @@ function speakEn(text, r){
     try{ speechSynthesis.cancel(); }catch(e){}
     const u = new SpeechSynthesisUtterance(text);
     u.lang = "en-US"; u.rate = r; if(voice) u.voice = voice;
-    const done = ()=>{ if(tok===speakTok) setSpeaking(false); res(); };
+    const done = ()=>{ ttsEnd = Date.now(); if(tok===speakTok) setSpeaking(false); res(); };
     u.onend = done; u.onerror = done;
     setSpeaking(true);
     speechSynthesis.speak(u);
   });
 }
-function stopAudio(){ speakTok++; try{ speechSynthesis.cancel(); }catch(e){} setSpeaking(false); }
+let ttsEnd = 0;   // 最後一次播放聲音結束的時間（iPad 剛播完聲音馬上開麥克風會收不到音）
+function stopAudio(){ const was = window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending); speakTok++; try{ speechSynthesis.cancel(); }catch(e){} if(was) ttsEnd = Date.now(); setSpeaking(false); }
 
 let seqTok = 0;
 async function playSeq(list, opt){
@@ -10730,6 +10731,8 @@ function stopSeq(){ seqTok++; U.playing = false; stopAudio(); }
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let recog = null, micDenied = false, micErr = "", heardText = "";
 const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1);
+/* iPhone／iPad（iPadOS 會假裝成 Mac，要用觸控點數判斷）：Safari 的語音辨識有自己的毛病，見 recOpen() */
+const IS_IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1);
 /* 一次「錄音」＝一個 session；手機的辨識常常一停頓就結束，所以同一個 session 可能接連開好幾個辨識：
    - 還沒聽到聲音就結束（小朋友還沒開口、no-speech）→ 自動再聽，直到 REC_MAX
    - 只聽到一部分（句子念到一半停頓）且還沒按「我說完了」→ 自動接著聽，把前後接起來
@@ -10749,7 +10752,9 @@ function startRec(target){
   const sess = recSess = {target: target || "", fin:"", alts:[], t0:Date.now(), userStop:false, retry:0, err:""};
   U.rec = true; U.shadow = null;
   clearTimeout(recTimer); recTimer = setTimeout(()=>{ if(recSess === sess) forceEndRec(recog); }, REC_MAX);   // 保險：最多 REC_MAX 就收工
-  recOpen(sess);
+  // iPad／iPhone：聲音剛播完時，系統還在把喇叭切成麥克風，這時開始錄會一點聲音都收不到 → 稍等一下
+  const wait = IS_IOS ? Math.max(0, REC_IOS_GAP - (Date.now() - ttsEnd)) : 0;
+  if(wait) setTimeout(()=>recOpen(sess), wait); else recOpen(sess);
 }
 function recFinish(sess){
   if(recSess !== sess) return;
@@ -10764,14 +10769,35 @@ function recOpen(sess){
   if(recSess !== sess || !U.rec) return;
   let me;
   try{ me = recog = new SR(); }catch(e){ sess.err = "start"; recFinish(sess); return; }
-  me.lang = "en-US"; me.interimResults = true; me.continuous = false; me.maxAlternatives = 5;
-  let interim = "", fatal = "", soft = "";
+  /* iPad／iPhone 的 Safari：
+     - 自動「接著聽」要重新開麥克風，但那時已經不是手指點的當下，Safari 常常不准、或開了也收不到音
+       → 改成一次聽到底（continuous），由我們自己判斷停頓多久算說完
+     - 每次結果會把前面的內容重傳一遍，所以每次都從頭組，不要累加 */
+  const ios = IS_IOS;
+  sess.segs = (sess.segs || 0) + 1;
+  me.lang = "en-US"; me.interimResults = true; me.continuous = ios; me.maxAlternatives = 5;
+  let interim = "", fatal = "", soft = "", quiet = null;
+  const base = sess.fin, baseAlts = sess.alts.slice();
+  const hush = ()=>{   // iPad：停頓夠久就自動收尾
+    clearTimeout(quiet);
+    if(!ios) return;
+    const enough = recEnough(sess, heardText);
+    if(!heardText) return;   // 還沒開口：一直等到 REC_MAX
+    quiet = setTimeout(()=>{ if(recog === me && recSess === sess){ sess.userStop = true; try{ me.stop(); }catch(e){} clearTimeout(recTimer); recTimer = setTimeout(()=>{ if(recSess === sess) forceEndRec(recog); }, REC_STOP_WAIT); } }, enough ? REC_IOS_QUIET : REC_IOS_QUIET * 2);
+  };
   me.onresult = e=>{
     if(recog !== me) return;
     interim = "";
-    for(let i=e.resultIndex;i<e.results.length;i++){ const r=e.results[i]; if(r.isFinal){ sess.fin += r[0].transcript+" "; sess.alts.push(Array.from({length:r.length}, (_,k)=>r[k].transcript)); } else interim += r[0].transcript; }
+    if(ios){
+      let f = ""; const al = [];
+      for(let i=0;i<e.results.length;i++){ const r=e.results[i]; if(r.isFinal){ f += r[0].transcript+" "; al.push(Array.from({length:r.length}, (_,k)=>r[k].transcript)); } else interim += r[0].transcript+" "; }
+      sess.fin = base + f; sess.alts = baseAlts.concat(al); interim = interim.trim();
+    } else {
+      for(let i=e.resultIndex;i<e.results.length;i++){ const r=e.results[i]; if(r.isFinal){ sess.fin += r[0].transcript+" "; sess.alts.push(Array.from({length:r.length}, (_,k)=>r[k].transcript)); } else interim += r[0].transcript; }
+    }
     heardText = (sess.fin+interim).trim();
     const el = $("#live"); if(el) el.textContent = heardText || "請開始說…";
+    hush();
   };
   me.onerror = e=>{
     if(recog !== me) return;
@@ -10780,10 +10806,13 @@ function recOpen(sess){
   };
   // 只處理「這一次」的結束：舊的辨識晚到的結束訊息不可以蓋掉新的
   me.onend = ()=>{
+    clearTimeout(quiet);
     if(recog !== me || recSess !== sess) return;
     recog = null;
     if(interim){ sess.fin += interim + " "; sess.alts.push([interim]); interim = ""; }   // 沒變成正式結果的也算聽到
     heardText = sess.fin.trim();
+    // iPad 自動接著聽時被拒絕（不是手指點的當下）：不是麥克風壞了，用已經聽到的內容算分就好
+    if(fatal && ios && sess.segs > 1){ recFinish(sess); return; }
     if(fatal){ sess.err = fatal; recFinish(sess); return; }
     if(soft){
       if(sess.retry < REC_RETRY){ sess.retry++; setTimeout(()=>recOpen(sess), 400); return; }
@@ -10800,7 +10829,7 @@ function recOpen(sess){
     sess.err = "start"; recFinish(sess);
   }
 }
-let REC_MAX = 20000, REC_STOP_WAIT = 2500;   // 測試會調短
+let REC_MAX = 20000, REC_STOP_WAIT = 2500, REC_IOS_GAP = 700, REC_IOS_QUIET = 1800;   // 測試會調短
 let recTimer = null;
 /** 辨識卡住或時間到時強制結束，用目前聽到的內容算分 */
 function forceEndRec(me){
@@ -12500,7 +12529,7 @@ function speakZh(text){
     try{ speechSynthesis.cancel(); }catch(e){}
     const u = new SpeechSynthesisUtterance(text.replace(/（.*?）|；/g, m=>m==="；"?"，":""));
     u.lang = "zh-TW"; u.rate = 1; if(zhVoice) u.voice = zhVoice;
-    const done = ()=>{ if(tok===speakTok) setSpeaking(false); res(); };
+    const done = ()=>{ ttsEnd = Date.now(); if(tok===speakTok) setSpeaking(false); res(); };
     u.onend = done; u.onerror = done; setSpeaking(true); speechSynthesis.speak(u);
   });
 }
@@ -12542,6 +12571,7 @@ function speakBox(target){
     <b>麥克風沒有打開</b>（${h(micErr)}）<br>
     ${micErr==="network" ? "語音辨識需要連上網路，請確認網路後再按一次。" :
       micErr==="audio-capture" ? "找不到麥克風，請確認電腦有接上麥克風或耳機麥克風。" :
+      IS_IOS ? "iPad／iPhone 請確認：<br>① 用 <b>Safari</b> 開這個網站（iPad 上的 Chrome 不能錄音）<br>② 「設定 → Safari → 麥克風」選「允許」<br>③ 「設定 → 一般 → 鍵盤」打開「啟用聽寫」<br>④ 回到這頁重新整理，再按一次「換我說」<br>還是不行的話，改用下面的「鍵盤麥克風」。" :
       IS_MOBILE ? "手機瀏覽器常常不允許網頁錄音，建議改用下面的「鍵盤麥克風」。" :
       "① 點網址列最左邊的圖示 → 「網站設定」<br>② 把「麥克風」改成「允許」<br>③ 回到這頁按 F5 重新整理，再按一次「換我說」"}
     ${!IS_MOBILE ? `<br>也可以改用 Windows 內建的語音輸入：按下面的按鈕後，在框框裡按 <b>Win + H</b> 說英文。` : ""}
@@ -12562,6 +12592,7 @@ function speakBox(target){
   return `
       ${canMic && !U.dict ? `<button class="btn ${U.rec?"warm":""}" data-act="mic" data-t="${h(target)}">${li("mic",20)} ${U.rec?"我說完了":micDenied?"再試一次錄音比對":"換我說（錄音比對）"}</button>${micHelp}${res}` : ""}
       ${U.dict ? dictBox(U.dict && U.shadow ? res : "") : ""}
+      ${!canMic && IS_IOS && !U.dict ? `<p class="mic-help" style="margin:0 0 10px">這個瀏覽器不能錄音比對。iPad／iPhone 請改用 <b>Safari</b> 開這個網站，或用下面的「鍵盤麥克風」。</p>` : ""}
       ${(!canMic || micDenied) && !U.dict ? `<p class="muted" style="margin:0 0 10px">念完之後，覺得自己說得怎麼樣？</p>
         <div class="row"><button class="opt ${U.selfRated==="ok"?"ok":""}" style="margin:0;text-align:center" data-act="self" data-r="ok">說得順</button>
         <button class="opt ${U.selfRated==="again"?"sel":""}" style="margin:0;text-align:center" data-act="self" data-r="again">還要練</button></div>${selfMsg}` : ""}
