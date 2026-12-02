@@ -15,6 +15,7 @@ const FAKE = () => {
     start() {
       if (window.__mode === 'script') {   // 照劇本：每開一次辨識拿一步
         const step = window.__steps.shift() || { hang: true };
+        if (step.throwStart) throw new Error('NotAllowedError: 需要使用者手勢');   // iPad Safari：不是手指按的就不給開
         this.st = 'on'; this.step = step;
         setTimeout(() => {
           if (this.st !== 'on') return;
@@ -164,6 +165,42 @@ const FAKE = () => {
     if (r2.heard !== 'hello how are you') bad.push('手機只給「還沒確定」的結果就結束時，聽到的字不見了：' + JSON.stringify(r2));
     await p.evaluate(() => { REC_MAX = 20000; window.__mode = 'normal'; });
     result('N6 一直沒聲音：時間到就停、不誤判麥克風壞掉；只給未確定結果就結束的手機：字不會不見', bad); }
+
+  // N7 iPad／iPhone Safari：自動接著聽、重試不是手指按的，Safari 可能拒絕；不可以說麥克風壞掉，用已聽到的收工
+  { const bad = [];
+    let r = await runScript([{ text: 'hello' }, { err: 'not-allowed' }]);
+    if (r.denied || r.heard !== 'hello') bad.push('接著聽被 Safari 拒絕（not-allowed）就說麥克風壞掉：' + JSON.stringify(r));
+    r = await runScript([{ text: 'hello' }, { throwStart: true }]);
+    if (r.denied || r.heard !== 'hello' || r.rec) bad.push('接著聽時 start() 被拒絕，卡住或說麥克風壞掉：' + JSON.stringify(r));
+    r = await runScript([{ err: 'no-speech' }, { err: 'not-allowed' }]);
+    if (r.denied) bad.push('還沒開口、再聽一次被拒絕，就說麥克風壞掉');
+    if (!r.toast.includes('再按一次')) bad.push('什麼都沒聽到又不能接著聽時，沒有請孩子再按一次：' + r.toast);
+    r = await runScript([{ err: 'audio-capture' }, { throwStart: true }]);
+    if (r.denied) bad.push('剛播完聲音、重試被 Safari 拒絕，就說麥克風壞掉');
+    // 孩子按的第一次就被拒絕：才是真的沒權限
+    r = await runScript([{ err: 'not-allowed' }]);
+    if (!r.denied) bad.push('第一次就被拒絕（真的沒權限）卻沒有說明');
+    // 接著聽被拒絕之後，孩子再按一次可以正常錄
+    r = await runScript([{ text: 'hello how are you' }]);
+    if (r.denied || r.heard !== 'hello how are you') bad.push('被拒絕後再按一次不能正常錄：' + JSON.stringify(r));
+    result('N7 iPad Safari 擋掉自動接著聽／重試：用已聽到的收工、沒聽到就請孩子再按一次，不會說麥克風壞掉；第一次就被擋才是真的沒權限', bad); }
+
+  // N8 iPad 被認成平板（錄音沒反應時，說明改用「鍵盤上的麥克風」）：一般 iPad，以及 iPadOS 假裝成 Mac 電腦的情況
+  { const bad = [];
+    const cases = [['iPad', devices['iPad (gen 7)'], null],
+      ['iPadOS 桌面版網站', { viewport: { width: 1024, height: 1366 }, hasTouch: true, userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15' }, () => { Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' }); Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 5 }); }]];
+    for (const [name, dev, init] of cases) {
+      const c2 = await b.newContext(dev), p2 = await c2.newPage();
+      await p2.addInitScript(FAKE); if (init) await p2.addInitScript(init);
+      await blockExternal(p2); await p2.goto(srv.url); await p2.waitForSelector('#pname');
+      await p2.fill('#pname', 'iPad'); await p2.click('[data-act=e-save]'); await p2.waitForFunction(() => U.view === 'home');
+      const r = await p2.evaluate(() => { U.dict = true; cur.mode = 'full'; startTopic(TOPICS[0].id); U.step = 3; render(); return { mobile: IS_MOBILE, txt: document.querySelector('#main').textContent }; });
+      if (!r.mobile) bad.push(name + '：沒有被認成平板');
+      if (!r.txt.includes('鍵盤')) bad.push(name + '：語音輸入說明不是平板用的');
+      if (r.txt.includes('Win + H')) bad.push(name + '：出現電腦（Windows）的說明');
+      await c2.close();
+    }
+    result('N8 iPad（含假裝成 Mac 的 iPadOS）被認成平板，錄音沒反應時給平板的說明', bad); }
 
   result('沒有網頁錯誤', errs);
   await b.close(); srv.close();

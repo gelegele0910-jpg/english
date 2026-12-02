@@ -10749,7 +10749,7 @@ function startRec(target){
   if(!SR) return;
   abortRec();   // 上一次的辨識還沒結束（例如按了下一句）就先關掉，兩個同時開會卡住
   micDenied = false; micErr = ""; heardText = "";
-  const sess = recSess = {target: target || "", fin:"", alts:[], t0:Date.now(), userStop:false, retry:0, err:""};
+  const sess = recSess = {target: target || "", fin:"", alts:[], t0:Date.now(), userStop:false, retry:0, err:"", opens:0, blocked:false};
   U.rec = true; U.shadow = null;
   clearTimeout(recTimer); recTimer = setTimeout(()=>{ if(recSess === sess) forceEndRec(recog); }, REC_MAX);   // 保險：最多 REC_MAX 就收工
   // iPad／iPhone：聲音剛播完時，系統還在把喇叭切成麥克風，這時開始錄會一點聲音都收不到 → 稍等一下
@@ -10762,13 +10762,17 @@ function recFinish(sess){
   if(!U.rec) return;
   U.rec = false;
   if(sess.err){ micDenied = true; micErr = sess.err; toast(sess.err === "network" ? "網路不穩，語音辨識連不上，請再試一次" : "麥克風沒有打開，請看下方說明"); }
+  else if(sess.blocked && !heardText) toast("沒聽清楚，再按一次「換我說」就好");
   U.shadow = micDenied ? null : {heard:heardText, alts:heardAlts(sess.alts, heardText)};
   if(U.view==="lesson" || U.view==="catchup") render();
 }
+/* iPad／iPhone 的 Safari 規定麥克風要由「手指按下去」才能開：第一次是孩子按的；之後自動接著聽、重試都不是，
+   Safari 可能拒絕（not-allowed 或 start() 丟錯誤）。這種拒絕不是沒有權限，用已聽到的內容收工就好，不可說麥克風壞掉 */
 function recOpen(sess){
   if(recSess !== sess || !U.rec) return;
+  const first = ++sess.opens === 1;
   let me;
-  try{ me = recog = new SR(); }catch(e){ sess.err = "start"; recFinish(sess); return; }
+  try{ me = recog = new SR(); }catch(e){ if(first) sess.err = "start"; else sess.blocked = true; recFinish(sess); return; }
   /* iPad／iPhone 的 Safari：
      - 自動「接著聽」要重新開麥克風，但那時已經不是手指點的當下，Safari 常常不准、或開了也收不到音
        → 改成一次聽到底（continuous），由我們自己判斷停頓多久算說完
@@ -10813,7 +10817,7 @@ function recOpen(sess){
     heardText = sess.fin.trim();
     // iPad 自動接著聽時被拒絕（不是手指點的當下）：不是麥克風壞了，用已經聽到的內容算分就好
     if(fatal && ios && sess.segs > 1){ recFinish(sess); return; }
-    if(fatal){ sess.err = fatal; recFinish(sess); return; }
+    if(fatal){ if(first) sess.err = fatal; else sess.blocked = true; recFinish(sess); return; }
     if(soft){
       if(sess.retry < REC_RETRY){ sess.retry++; setTimeout(()=>recOpen(sess), 400); return; }
       sess.err = soft; recFinish(sess); return;
@@ -10825,6 +10829,7 @@ function recOpen(sess){
   try{ me.start(); }
   catch(e){
     recog = null;
+    if(!first){ sess.blocked = true; recFinish(sess); return; }   // 自動接著聽被擋：用已聽到的收工
     if(sess.retry < REC_RETRY){ sess.retry++; setTimeout(()=>recOpen(sess), 400); return; }
     sess.err = "start"; recFinish(sess);
   }
