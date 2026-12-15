@@ -14,6 +14,11 @@ const result = (name, bad) => { bad = bad || []; if (bad.length) fail++; console
   await ctx.addInitScript(() => { let s = 11; Math.random = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }; });
   const p = await ctx.newPage(), errs = [];
   p.on('pageerror', e => errs.push(e.message));
+  // 固定在沒有節慶的日子（2026/4/15），時鐘照常往前走：在節慶期間跑測試，簽到會多送節慶禮物，金幣與收藏冊數量就會跟預期不同（節慶由 sets.js 檢查）
+  await p.addInitScript(() => {
+    const R = Date, off = new R(2026, 3, 15, 10, 0, 0).getTime() - R.now();
+    window.Date = class extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + off); } static now() { return R.now() + off; } };
+  });
   await blockExternal(p);
   await p.goto(srv.url); await p.waitForSelector('#pname');
   await p.fill('#pname', '寶物測試'); await p.click('[data-act=e-save]');

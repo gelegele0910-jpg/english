@@ -27,7 +27,7 @@ const result = (name, bad) => { bad = bad || []; if (bad.length) fail++; console
     const nowMs = () => base.getTime() + day * DAY + (hour - 10) * 36e5;
     window.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(nowMs()); } static now() { return nowMs(); } };
     const reset = () => { S.rw = newRw(); S.log = {}; S.sp = {}; S.done = {}; S.vk = {}; S.stars = 0; S.todays = { date: '', n: 0 }; S.streak = { last: '', count: 0 }; U.rwq = []; U.sheet = null; };
-    const IDS = Object.keys(HIDDEN);
+    const IDS = Object.keys(HIDDEN), EGG_IDS = IDS.filter(k => !HIDDEN[k].regular);   // 一般夥伴（米米）不從蛋孵
 
     // H1 8 隻 × 6 種表情都畫得出來
     let bad = [];
@@ -57,18 +57,18 @@ const result = (name, bad) => { bad = bad || []; if (bad.length) fail++; console
     if (S.rw.egg.d !== 5) bad.push('不連續的 5 天沒有長滿：' + S.rw.egg.d);
     day = 21; bump(); if (S.rw.egg.d !== 5) bad.push('長滿後還在長');
     const got = [];
-    for (let n = 0; n < IDS.length; n++) {
+    for (let n = 0; n < EGG_IDS.length; n++) {
       // 只測神秘蛋：每顆蛋之間把連續天數歸零，避免連續練習的成就（角角 10 天、獨角獸 30 天）在途中先解鎖
       if (n) { S.streak = { last: '', count: 0 }; for (let k = 0; k < 5; k++) { day++; bump(); } }
       const k = hatchEgg(); got.push(k);
       if (S.rw.egg.d !== 0) bad.push('孵化後蛋沒有重新開始');
       bump(); if (S.rw.egg.d !== 0) bad.push('孵化當天的練習又算進下一顆蛋');
     }
-    if (new Set(got).size !== IDS.length || got.includes(null)) bad.push('孵出來的有重複或空的：' + got);
+    if (new Set(got).size !== EGG_IDS.length || got.includes(null)) bad.push('孵出來的有重複或空的：' + got);
     for (let k = 0; k < 5; k++) { day++; bump(); }
     const c0 = S.rw.coins; if (hatchEgg() !== null || S.rw.coins !== c0 + 100) bad.push('全部收集完沒有改給 100 金幣');
     if (hatchEgg() !== null || S.rw.coins !== c0 + 100) bad.push('蛋還沒長大就能孵');
-    out.push([`H3 神秘蛋：一天只長一次、不用連續、滿 5 天孵化，${IDS.length} 次孵出 ${IDS.length} 隻不重複，之後給 100 金幣`, bad]);
+    out.push([`H3 神秘蛋：一天只長一次、不用連續、滿 5 天孵化，${EGG_IDS.length} 次孵出 ${EGG_IDS.length} 隻不重複，之後給 100 金幣`, bad]);
 
     // H4 8 個成就：差一點不會解鎖，達到就解鎖
     bad = [];
@@ -76,6 +76,7 @@ const result = (name, bad) => { bad = bad || []; if (bad.length) fail++; console
       // 角角（連續 10 天）一定比星光獨角獸（30 天）先收到，所以這裡先放著角角，只檢查 30 天的門檻
       luna:  [() => { S.rw.own['h:jiao'] = 1; S.streak = { last: today(), count: 29 }; }, () => { S.streak.count = 30; }],
       jiao:  [() => { S.streak = { last: today(), count: 9 }; }, () => { S.streak.count = 10; }],
+      mimi:  [() => { S.rw.spg = 19; }, () => { S.rw.spg = 20; }],
       zhen:  [() => { for (let i = 0; i < 9; i++) S.rw.qperf['a' + i] = 1; }, () => { S.rw.qperf.a9 = 1; }],
       rex:   [() => { for (let i = 0; i < 29; i++) S.sp['w' + i] = { m: 1, l: 5, d: 0 }; }, () => { S.sp.w29 = { m: 1, l: 5, d: 0 }; }],
       octo:  [() => { for (let i = 0; i < 19; i++) S.done['art:x' + i] = 1; }, () => { S.done['art:x19'] = 1; }],
@@ -169,7 +170,7 @@ const result = (name, bad) => { bad = bad || []; if (bad.length) fail++; console
     if (await p.$('[data-act=shop-cat][data-c=h]')) bad.push('商店分頁出現了隱藏版分類');
     await p.click('[data-act=shop-tab][data-t=book]'); await p.click('[data-act=shop-cat][data-c=h]');
     const info = await p.evaluate(() => ({ cards: document.querySelectorAll('.shopit').length, unknown: [...document.querySelectorAll('.shopit b')].filter(b => b.textContent === '？？？').length, prog: /\d+ \/ \d+/.test(document.querySelector('#main').textContent) }));
-    const nH2 = await p.evaluate(() => Object.keys(HIDDEN).length);
+    const nH2 = await p.evaluate(() => Object.keys(HIDDEN).filter(k => !HIDDEN[k].regular).length);   // 一般夥伴不在隱藏版
     if (info.cards !== nH2 || info.unknown !== nH2 - 1) bad.push(`收藏冊應有 ${nH2} 張、${nH2 - 1} 張未收集，實際 ` + JSON.stringify(info));
     if (!info.prog) bad.push('沒收集的沒有顯示進度');
     if (!(await p.$('.shopit.own'))) bad.push('收集到的沒有顯示');
@@ -224,6 +225,37 @@ const result = (name, bad) => { bad = bad || []; if (bad.length) fail++; console
     if (!card.includes('設計師：小布丁')) bad.push('收藏冊沒有寫設計師');
     result('E6 偵偵：閱讀測驗全對才算一篇（錯一題不算、同一篇不重複），收藏冊寫「設計師：小布丁」', bad);
   }
+  // E7 米米（一般夥伴，設計師小布丁）：選夥伴畫面直接看得到樣子和進度；玩拼字遊戲才算、剛好 20 次解鎖；不在收藏冊隱藏版、神秘蛋不會孵
+  {
+    const bad = [];
+    await p.evaluate(() => { delete S.rw.own['h:mimi']; S.rw.spg = 0; U.rwq = []; U.sheet = null; saveProg(); U.ppick = null; U.view = 'partner'; render(); });
+    const card = await p.evaluate(() => { const c = document.querySelector('.pk.locked[data-p=mimi]'); return c ? { sil: !!c.querySelector('.sil'), txt: c.textContent } : null; });
+    if (!card) bad.push('選夥伴畫面看不到米米');
+    else { if (card.sil) bad.push('米米顯示成黑影'); if (!card.txt.includes('米米') || !card.txt.includes('0 / 20')) bad.push('沒有名字或進度：' + card.txt); }
+    await p.click('.pk.locked[data-p=mimi]');
+    if ((await p.evaluate(() => U.ppick)) === 'mimi') bad.push('還沒解鎖就選到了');
+    // 不是拼字的遊戲不算；拼字遊戲 19 次還沒有，20 次解鎖並跳出「新夥伴加入了」
+    await p.evaluate(() => { for (let i = 0; i < 5; i++) { startGame('meaning', ['apple']); finishGame(); } leaveActivity(); });
+    if ((await p.evaluate(() => S.rw.spg)) !== 0) bad.push('不是拼字的遊戲也算進去了');
+    await p.evaluate(() => { for (let i = 0; i < 19; i++) { startGame(['spell', 'tiles', 'type'][i % 3], ['cat']); finishGame(); } leaveActivity(); U.rwq = U.rwq.filter(x => x === 'h:mimi'); });
+    if (await p.evaluate(() => !!S.rw.own['h:mimi'])) bad.push('19 次就解鎖了');
+    await p.evaluate(() => { startGame('tiles', ['cat']); finishGame(); leaveActivity(); });
+    if (!(await p.evaluate(() => !!S.rw.own['h:mimi']))) bad.push('20 次拼字遊戲沒有解鎖');
+    const pop = await p.evaluate(() => { U.rwq = ['h:mimi']; U.sheet = 'reward'; U.view = 'home'; render(); return document.querySelector('#sheet').textContent; });
+    if (!pop.includes('新夥伴加入了') || !pop.includes('設計師：小布丁')) bad.push('解鎖視窗不對：' + pop.slice(0, 120));
+    await p.evaluate(() => { U.sheet = null; U.rwq = []; U.ppick = null; U.view = 'partner'; render(); });
+    if (!(await p.$('.pk[data-p=mimi]:not(.locked)'))) bad.push('解鎖後選夥伴畫面還是上鎖');
+    // 收藏冊隱藏版沒有米米；神秘蛋孵完所有隱藏版也不會孵到米米
+    const inBook = await p.evaluate(() => { U.view = 'shop'; U.shopTab = 'book'; U.shopCat = 'h'; render(); return document.querySelector('#main').textContent.includes('米米'); });
+    if (inBook) bad.push('收藏冊的隱藏版出現了米米');
+    const hatched = await p.evaluate(() => { const got = []; delete S.rw.own['h:mimi']; for (let i = 0; i < 30; i++) { S.rw.egg = { d: 5, last: '', n: 0 }; const k = hatchEgg(); if (k) got.push(k); } return got; });
+    if (hatched.includes('mimi')) bad.push('神秘蛋孵出了米米');
+    // 米米的顏色照設計師指定（米白身體、淺粉紅內耳、全黑大眼睛），不被畫風換掉
+    const svg = await p.evaluate(() => monster('mimi', 'normal', 80).toLowerCase());
+    for (const c of ['#fbf0dc', '#ffd3dd', '#2f2a33']) if (!svg.includes(c)) bad.push('顏色被換掉了：' + c);
+    result('E7 米米：選夥伴畫面看得到樣子與進度、拼字遊戲 20 次剛好解鎖（其他遊戲不算）、新夥伴視窗寫設計師、不在隱藏版、蛋不孵、顏色照設計', bad);
+  }
+
   result('E5 全程沒有頁面錯誤', errs);
   await b.close(); srv.close();
   process.exit(fail ? 1 : 0);

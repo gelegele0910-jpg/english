@@ -8790,7 +8790,23 @@ const HIDDEN = {
     ${hmArms(33, 87, 88, F)}
     <path d="M40 34 Q52 30 58 34" fill="none" stroke="#ff8592" stroke-width="2.4" stroke-linecap="round"/>
     ${face}`; }}
-};
+,
+  /* 一般夥伴（regular）：用隱藏版的收集方式解鎖，但在選夥伴畫面直接看得到樣子，不放收藏冊的隱藏版、神秘蛋也不會孵 */
+  mimi: {n:"米米", en:"Mimi", get:"spg20", rare:1, by:"小布丁", regular:true, f:()=>{ const L = "#9a7a6a", F = "#fbf0dc", E = "#ffd3dd", W = "#c9a98e", K = "#2f2a33";
+      // 大大的全黑眼睛（平常、想事情）；其他表情用共用的臉
+      const black = HM_E === "normal" || HM_E === "think";
+      const up = HM_E === "think" ? -2 : 0;
+      const eyes = [47, 73].map(x=>`<ellipse cx="${x}" cy="${57+up}" rx="7" ry="8.6" fill="${K}"/><circle cx="${x+2.6}" cy="${53.4+up}" r="2.8" fill="#fff"/><circle cx="${x-2.4}" cy="${60.4+up}" r="1.2" fill="#fff"/>`).join("");
+      const face = black ? `<ellipse cx="36" cy="68" rx="5.5" ry="3.2" fill="${BLUSH}" opacity=".75"/><ellipse cx="84" cy="68" rx="5.5" ry="3.2" fill="${BLUSH}" opacity=".75"/>` + eyes + hmMouth(60, 60, L) + hmExtra(60, 58)
+        : hmFace(60, 58, 13, L, {big:true});
+      return `${HM_SHADOW}
+      <path d="M60 86 C 52 94, 70 98, 60 105 S 68 114, 62 118" fill="none" stroke="${F}" stroke-width="7" stroke-linecap="round"/>
+      <path d="M27 44 Q22 24 30 14 Q42 16 54 30 Z M93 44 Q98 24 90 14 Q78 16 66 30 Z" fill="${F}"/>
+      <path d="M32 36 Q30 26 33 20 Q41 22 47 30 Z M88 36 Q90 26 87 20 Q79 22 73 30 Z" fill="${E}"/>
+      <ellipse cx="60" cy="58" rx="36" ry="32" fill="${F}"/>
+      ${[[24,66,12,64],[24,72,12,74],[96,66,108,64],[96,72,108,74]].map(([a,b,c,d])=>`<path d="M${a} ${b} L${c} ${d}" stroke="${W}" stroke-width="1.8" stroke-linecap="round"/>`).join("")}
+      <path d="M43 74 L43 83 Q43 90 49 90 Q55 90 55 83 L55 74 Q49 78 43 74 Z M65 74 L65 83 Q65 90 71 90 Q77 90 77 83 L77 74 Q71 78 65 74 Z" fill="#ffffff"/>
+      ${face}`; }}};
 /* ---------- 六隻原始夥伴（新造型）：跟隱藏版同一種畫法，平面無框線、白色大眼睛 ----------
    表情用 HM_E：normal／happy／cheer／think／oops／sleepy。手會跟著表情動（hmArms）。 */
 function hmArms(lx, rx, y, F, len){
@@ -8923,7 +8939,8 @@ function hiddenMon(id, size, bare, e){
   HM_E = e || "normal";
   let body = HIDDEN[id].f(); HM_E = "normal";
   // 立體畫風：除了白色、眼睛、腮紅、嘴巴、線條色以外，每個有顏色的部分都加上光影
-  const L = (HM_INFO[id] || {}).line || DK, skip = ["#fff", "#ffffff", DK, BLUSH, MOUTH, L, "#3f3540"].map(x=>x.toLowerCase());
+  // keep：設計師指定的顏色（例如米米的米白身體），不要被平面畫風換成較深的顏色
+  const L = (HM_INFO[id] || {}).line || DK, skip = ["#fff", "#ffffff", DK, BLUSH, MOUTH, L, "#3f3540", ...((HM_INFO[id] || {}).keep || [])].map(x=>x.toLowerCase());
   const fills = [...new Set([...body.matchAll(/fill="(#[0-9a-fA-F]{3,6})"/g)].map(m=>m[1].toLowerCase()))].filter(f=>!skip.includes(f));
   if(ART_STYLE === "flat") body = flatify(body, fills, L, .5);
   else if(ART_STYLE === "soft"){ const sf = softify(body, fills, L); body = sf.defs + sf.svg; }
@@ -10161,6 +10178,7 @@ const HM_INFO = {
   peaco: {line:"#2f6a7a", color:"孔雀藍", trait:"超愛打扮的孔雀", say:"今天也要美美的學英文！", role:"隱藏版夥伴", detail:"尾巴一打開就像扇子，最喜歡收集漂亮的衣服。"},
   zhen:  {line:"#8a6a2e", color:"偵探黃", trait:"戴格紋帽的小偵探", say:"線索就藏在句子裡，一起找出來！", role:"隱藏版夥伴", detail:"戴著咖啡色格紋帽，笑起來會露出一顆小虎牙，最會從文章裡找線索。"},
   jiao:  {line:"#a0525a", color:"雪白紅髮", trait:"愛眨眼吐舌頭的小怪獸", say:"嘿嘿～今天也來練英文吧！", role:"隱藏版夥伴", detail:"紅色長頭髮配兩支黃色的角，開心的時候會眨眼吐舌頭。"},
+  mimi:  {line:"#9a7a6a", keep:["#fbf0dc", "#ffd3dd", "#2f2a33"], color:"米白", trait:"愛玩拼字的貓咪", say:"喵～一起把單字拼出來！", role:"夥伴", detail:"圓圓的貓咪頭配一條彎彎的長尾巴，最喜歡用尾巴把字母一個一個勾過來。"},
   hammy: {line:"#9a6a3e", color:"奶茶棕", trait:"愛收藏寶物的倉鼠", say:"寶物越多越開心！", role:"隱藏版夥伴", detail:"臉頰鼓鼓的是因為塞滿了寶石，把收藏品都藏在小窩裡。"}
 };
 Object.keys(HIDDEN).forEach(id=>{
@@ -10187,6 +10205,7 @@ Object.assign(BUDDY_LINES, {
   hammy: {greet:["{name}，今天要找到什麼寶物？","我的臉頰已經準備好裝新單字了！","吱吱～一起來收集吧！"], right:["答對了！收進寶物袋！","吱吱！好厲害！"], wrong:["沒關係，寶物還在，再找一次！","吱～我們再聽一次～"], done:["今天收集到好多寶物！","{name}，你是收藏大師！"]},
   zhen: {greet:["{name}，今天要破什麼案子？","偵探出動！一起找線索吧！","我的帽子已經戴好了！"], right:["答對了！案子破了！","找到線索了，好厲害！"], wrong:["沒關係，再仔細聽一次線索～","偵探也會猜錯，再試一次！"], done:["今天破了好多案子！","{name}，你是名偵探！"]},
   jiao: {greet:["嘿嘿～{name}來了！","今天也一起練英文吧！","我的角今天特別亮喔！"], right:["答對了！耶～","好棒！給你一個眨眼～"], wrong:["沒關係，吐吐舌頭再來一次！","再聽一次就會了～"], done:["今天好開心！","{name}，明天也要來喔！"]},
+  mimi: {greet:["喵～{name}來了！","今天要拼哪些字呢？","我的尾巴已經準備好了！"], right:["喵！答對了！","拼得好漂亮！"], wrong:["沒關係，喵～再拼一次！","慢慢來，一個字母一個字母來。"], done:["今天拼了好多字！","{name}，你是拼字高手喵！"]}
 });
 
 </script>
@@ -11145,8 +11164,9 @@ function vProfiles(){
   ${P.list.length ? `<button class="btn ghost" style="margin-top:14px" data-act="board-open">${li("users",18)} 學習看板：看大家的練習狀況</button>` : ""}`;
 }
 function partnerGrid(sel, act, showLocked){
-  const locked = PARTNERS.filter(id=>!partnerOk(id));
-  return `<div class="kgrid">${PARTNERS.filter(id=>partnerOk(id)).map(id=>`<button type="button" class="pk ${id===sel?"on":""}" data-act="${act}" data-p="${id}">${id===sel?'<span class="tag">夥伴</span>':""}${monster(id, id===sel?"cheer":"normal", 86)}<b style="color:${MON[id].line}">${MON[id].name}</b><span>${PROFILE[id].trait}</span></button>`).join("")}</div>${showLocked && locked.length ? `<p class="muted center" style="margin:12px 0 6px">隱藏版夥伴（收集到才能選）</p><div class="kgrid">${locked.map(id=>`<button type="button" class="pk locked" data-act="p-locked" data-p="${id}"><span class="sil">${silhouette(id, 86)}</span><b>？？？</b><span>${h(RW_SRC[HIDDEN[id].get])}</span></button>`).join("")}</div>` : ""}`;
+  const locked = PARTNERS.filter(id=>!partnerOk(id) && !(HIDDEN[id] && HIDDEN[id].regular));
+  const soon = showLocked ? PARTNERS.filter(id=>!partnerOk(id) && HIDDEN[id] && HIDDEN[id].regular) : [];   // 一般夥伴：看得到樣子，達成條件就能選
+  return `<div class="kgrid">${PARTNERS.filter(id=>partnerOk(id)).map(id=>`<button type="button" class="pk ${id===sel?"on":""}" data-act="${act}" data-p="${id}">${id===sel?'<span class="tag">夥伴</span>':""}${monster(id, id===sel?"cheer":"normal", 86)}<b style="color:${MON[id].line}">${MON[id].name}</b><span>${PROFILE[id].trait}</span></button>`).join("")}${soon.map(id=>{ const [v, g] = achProgress(id); return `<button type="button" class="pk locked soon" data-act="p-locked" data-p="${id}"><span class="lockb">${li("lock",14)}</span>${monster(id, "normal", 86)}<b style="color:${MON[id].line}">${MON[id].name}</b><span>${h(RW_SRC[HIDDEN[id].get])}・${v} / ${g}</span></button>`; }).join("")}</div>${showLocked && locked.length ? `<p class="muted center" style="margin:12px 0 6px">隱藏版夥伴（收集到才能選）</p><div class="kgrid">${locked.map(id=>`<button type="button" class="pk locked" data-act="p-locked" data-p="${id}"><span class="sil">${silhouette(id, 86)}</span><b>？？？</b><span>${h(RW_SRC[HIDDEN[id].get])}</span></button>`).join("")}</div>` : ""}`;
 }
 function skinGrid(sel, act){
   return `<div class="sgrid">${SKINS.map(s=>`<div class="skin ${s.id===sel?"on":""}" data-act="${act}" data-s="${s.id}"><div class="prev" style="background:${s.prev}">${s.dots.map(c=>`<i style="background:${c}"></i>`).join("")}</div>${s.name}<br><span class="muted" style="font-size:calc(11px*var(--fz))">${s.kind==="cute"?"可愛風":"簡約風"}</span></div>`).join("")}</div>`;
@@ -11544,7 +11564,7 @@ function spBanner(){
    - 完成主題（每個主題＋難度只算第一次）+15；當天拼字複習全部完成 +20。
    - 寶箱只當獎勵送（連續練習每 7 天），開出沒有的寶箱寶物，全部都有就給 50 金幣。 */
 const RW_CAT = {t:["頭飾",MA_TOPS], a:["臉上",MA_ACC], n:["脖子",MA_NECK], o:["衣服",MA_OUTFIT], w:["手上",MA_HAND], f:["身旁",MA_FLOAT], k:["身後",MA_BACK], e:["眼睛",MA_EYES], m:["嘴巴",MA_MOUTHS], s:["場景",MA_SCENE], x:["動作",MA_MOVES], h:["隱藏版",HIDDEN]};
-const RW_SRC = {streak30:"連續練習 30 天", spm30:"拼字熟練 30 個字", art20:"聽完 20 篇文章", lvall:"完成一個難度的全部主題", task5:"完成 5 天的每日任務", speed20:"60 秒快問快答答對 20 題", shadow90:"跟讀 90 分以上 10 次", night7:"晚上 8 點後練習 7 天", egg:"神秘蛋", morning5:"早上 8 點前練習 5 天", days50:"累計練習 50 天（不用連續）", vk100:"複習生字時認得 100 個字", games50:"累計玩 50 次遊戲", stars500:"累積 500 顆星星", sky5:"在星空圖點亮 5 個星座", sets3:"集滿 3 組主題套裝", own40:"收集 40 件寶物", qperf10:"10 篇文章的閱讀測驗全部答對", streak10:"連續練習 10 天",
+const RW_SRC = {streak30:"連續練習 30 天", spm30:"拼字熟練 30 個字", art20:"聽完 20 篇文章", lvall:"完成一個難度的全部主題", task5:"完成 5 天的每日任務", speed20:"60 秒快問快答答對 20 題", shadow90:"跟讀 90 分以上 10 次", night7:"晚上 8 點後練習 7 天", egg:"神秘蛋", morning5:"早上 8 點前練習 5 天", days50:"累計練習 50 天（不用連續）", vk100:"複習生字時認得 100 個字", games50:"累計玩 50 次遊戲", stars500:"累積 500 顆星星", sky5:"在星空圖點亮 5 個星座", sets3:"集滿 3 組主題套裝", own40:"收集 40 件寶物", qperf10:"10 篇文章的閱讀測驗全部答對", spg20:"玩 20 次拼字遊戲", streak10:"連續練習 10 天",
   ci3:"簽到滿 3 天", streak3:"連續練習 3 天", streak7:"連續練習 7 天", streak14:"連續練習 14 天", perfect5:"拼字複習全對 5 次", task:"完成每日任務", task10:"完成 10 次每日任務", chest:"寶箱"};
 const REWARDS = [
   ["t","wizard",150,3],["t","wizRose",40,1],["t","wizMint",40,1],["t","wizNight",60,1],["t","strawhat","ci3",1],["t","pirate","chest",2],
@@ -11660,7 +11680,7 @@ const TASKS = [
   {id:"g", n:"玩 1 次遊戲", goal:1, v:d=>d.g||0},
   {id:"r", n:"複習 5 個字", goal:5, v:d=>d.r||0}
 ];
-function newRw(){ return {coins:0, own:{}, ci:{last:"", days:0}, day:{date:""}, taskDays:0, perfect:0, topics:{}, egg:{d:0, last:"", n:0}, night:{n:0, last:""}, morning:{n:0, last:""}, hi90:0, speedBest:0, sets:{}, title:"", fgift:{}, sky:{}, qperf:{}}; }
+function newRw(){ return {coins:0, own:{}, ci:{last:"", days:0}, day:{date:""}, taskDays:0, perfect:0, topics:{}, egg:{d:0, last:"", n:0}, night:{n:0, last:""}, morning:{n:0, last:""}, hi90:0, speedBest:0, sets:{}, title:"", fgift:{}, sky:{}, qperf:{}, spg:0}; }
 function RW(){
   if(!S.rw || typeof S.rw !== "object") S.rw = newRw();
   const d = newRw(); for(const k in d) if(S.rw[k] == null) S.rw[k] = d[k];   // 補齊舊資料缺的欄位（原地修改，不換物件）
@@ -11670,7 +11690,7 @@ function rwDay(){ const r = RW(), t = today(); if(r.day.date !== t) r.day = {dat
 /** 小朋友設計的隱藏版：「設計師：小布丁」 */
 function byLine(k){ const b = HIDDEN[k] && HIDDEN[k].by; return b ? `<span class="muted" style="font-size:calc(12px*var(--fz))">設計師：${h(b)}</span>` : ""; }
 function rwName(it){ return RW_CAT[it.c][1][it.k].n; }
-function rwHow(it){ return it.price != null ? `商店 ${it.price} 金幣` : it.fest ? `${FEST[it.fest].n}期間商店 ${it.fp} 金幣（${festWhen(it.fest)}）` : it.c === "h" ? `${RW_SRC[it.get]}，或用神秘蛋孵出來` : RW_SRC[it.get]; }
+function rwHow(it){ return it.price != null ? `商店 ${it.price} 金幣` : it.fest ? `${FEST[it.fest].n}期間商店 ${it.fp} 金幣（${festWhen(it.fest)}）` : it.c === "h" ? (HIDDEN[it.k].regular ? RW_SRC[it.get] : `${RW_SRC[it.get]}，或用神秘蛋孵出來`) : RW_SRC[it.get]; }
 function rwOwned(){ return (S && cur) ? RW().own : {}; }
 function canUsePart(own){ return (k, v, o) => !o[v].lock || !!own[k + ":" + v]; }
 function coinSvg(size){ return `<svg class="coin" viewBox="0 0 48 48" width="${size}" height="${size}" aria-hidden="true"><circle cx="24" cy="25.5" r="17" fill="#e9a93a"/><circle cx="24" cy="23" r="17" fill="#ffd66b" stroke="#a8741c" stroke-width="2.4"/><circle cx="24" cy="23" r="12" fill="none" stroke="#e9a93a" stroke-width="2"/><path transform="translate(24 23) scale(.68)" d="${STAR5}" fill="#fff3b8" stroke="#a8741c" stroke-width="2.4" stroke-linejoin="round"/></svg>`; }
@@ -11791,7 +11811,8 @@ const ACH = {
   peaco: {goal:3,   v:()=>Object.keys(RW().sets).length},
   hammy: {goal:40,  v:()=>Object.keys(RW().own).filter(k=>!k.startsWith("h:")).length},
   zhen:  {goal:10,  v:()=>Object.keys(RW().qperf).length},
-  jiao:  {goal:10,  v:()=>streakNow()}
+  jiao:  {goal:10,  v:()=>streakNow()},
+  mimi:  {goal:20,  v:()=>RW().spg || 0}
 };
 /** 某一天的練習次數合計（句子、文章、單字、遊戲…） */
 function logTotal(d){ return d ? ["s","a","w","v","r","g","c","sp"].reduce((n, k)=>n + (d[k] || 0), 0) : 0; }
@@ -11815,7 +11836,7 @@ function rwPractice(){
 function hatchEgg(){
   const r = RW(); if(r.egg.d < EGG_DAYS) return null;
   r.egg = {d:0, last:today(), n:(r.egg.n||0) + 1};       // 今天的練習不再算進下一顆蛋
-  const pool = Object.keys(HIDDEN).filter(k=>!r.own["h:" + k]);
+  const pool = Object.keys(HIDDEN).filter(k=>!HIDDEN[k].regular && !r.own["h:" + k]);
   if(!pool.length){ earn(100, "神秘蛋", true); saveProg(); return null; }
   const k = pick(pool); grant("h:" + k); saveProg(); return k;
 }
@@ -12030,7 +12051,7 @@ function vShop(){
     <div class="chips abtabs" style="margin:0 0 10px">${cats.map(([c, n])=>`<button class="chip ${c===cat?"on":""} ${c==="fest" && festNow().length ? "hot" : ""}" data-act="shop-cat" data-c="${c}">${n}</button>`).join("")}</div>`;
   if(cat === "set") return head + vSets(tab);
   if(cat === "fest") return head + vFest(tab);
-  const list = REWARDS.filter(it=>it.c === cat && (tab === "book" || itemPrice(it) != null));
+  const list = REWARDS.filter(it=>it.c === cat && (tab === "book" || itemPrice(it) != null) && !(it.c === "h" && HIDDEN[it.k].regular));
   const empty = list.length ? "" : `<p class="muted center">這一類現在沒有在賣，可以到收藏冊看看怎麼拿到。</p>`;
   const tip = tab === "shop" ? `<p class="muted center" style="margin:10px 0 0">金幣在首頁「今天的任務」領，也可以玩遊戲、完成主題、做完拼字複習得到。</p>` : "";
   return head + `<div class="shopgrid">${list.map(it=>rwCard(it, tab)).join("")}</div>${empty}${tip}`;
@@ -12047,12 +12068,12 @@ function vRewardSheet(){
   }
   const it = RW_BY[id];
   if(it.c === "h") return `<div class="sheet-bg" data-act="rw-close"></div><div class="sheet center rwpop">
-    <div class="sheet-h"><b>隱藏版小怪獸出現了！</b><button class="x" data-act="rw-close" aria-label="關閉">✕</button></div>
+    <div class="sheet-h"><b>${HIDDEN[it.k].regular ? "新夥伴加入了！" : "隱藏版小怪獸出現了！"}</b><button class="x" data-act="rw-close" aria-label="關閉">✕</button></div>
     <span class="hmon">${monster(it.k, "cheer", 150)}</span>
     <h3 style="margin:10px 0 2px">${h(rwName(it))} <span class="muted en" style="font-size:calc(14px*var(--fz))">${h(HIDDEN[it.k].en)}</span></h3>${byLine(it.k)}
     <p class="muted" style="margin:0 0 4px">${h(PROFILE[it.k].detail)}</p>
     <p class="muted" style="margin:0 0 12px">${h(RW_RARE[it.rare][0])}・${h(rwHow(it))}</p>
-    <div class="stack"><button class="btn" data-act="rw-wear" data-id="${id}" data-close="1">設成學習夥伴</button><button class="btn sec" data-act="rw-close">收進收藏冊</button></div></div>`;
+    <div class="stack"><button class="btn" data-act="rw-wear" data-id="${id}" data-close="1">設成學習夥伴</button><button class="btn sec" data-act="rw-close">${HIDDEN[it.k].regular ? "好！" : "收進收藏冊"}</button></div></div>`;
   return `<div class="sheet-bg" data-act="rw-close"></div><div class="sheet center rwpop">
     <div class="sheet-h"><b>獲得新寶物！</b><button class="x" data-act="rw-close" aria-label="關閉">✕</button></div>
     ${moveHtml(`<span class="avc" style="width:150px;height:150px">${maSvg(withPart(it), 150)}</span>`, it.c === "x" ? it.k : moveOf(), it.c === "x")}
@@ -12258,6 +12279,7 @@ function finishGame(){
   let stars = g.score;
   if(g.id==="memory") stars = g.moves <= 9 ? 6 : g.moves <= 13 ? 4 : 2;
   if(g.id==="speed") stars = Math.ceil(g.score/2);
+  if(["spell", "tiles", "type"].includes(g.id)) RW().spg = (RW().spg || 0) + 1;   // 拼字遊戲次數（米米的條件）
   g.stars = stars; reward(stars); logAdd("g"); bump(); saveProg(); rwGame(g);
 }
 function answer(ok, keys){
@@ -13068,7 +13090,7 @@ const ACT = {
     render();
   },
   "p-pick"(el){ if(!partnerOk(el.dataset.p)) return; U.ppick = el.dataset.p; render(); },
-  "p-locked"(el){ const H = HIDDEN[el.dataset.p]; if(H) toast(`隱藏版夥伴：${RW_SRC[H.get]}，或用神秘蛋孵出來`); },
+  "p-locked"(el){ const id = el.dataset.p, H = HIDDEN[id]; if(!H) return; if(H.regular){ const [v, g] = achProgress(id); toast(`${H.n}：${RW_SRC[H.get]}（現在 ${v} / ${g}）`); } else toast(`隱藏版夥伴：${RW_SRC[H.get]}，或用神秘蛋孵出來`); },
   "p-save"(){ if(U.ppick && !partnerOk(U.ppick)) U.ppick = null; cur.partner = U.ppick || partnerId(); saveProfiles(); U.view = "settings"; toast(MON[cur.partner].name + " 成為你的夥伴了！"); render(); },
   "set-lv"(el){ cur.level = +el.dataset.l; saveProfiles(); render(); },
   "start-topic"(el){ if(el.dataset.t) startTopic(el.dataset.t); else { U.view="topics"; render(); } },
