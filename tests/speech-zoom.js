@@ -204,6 +204,40 @@ const FAKE_SR = () => {
     if (await p.$('.zoomsheet')) bad.push('新增學習者時也開了購買視窗');
     result('Z4 頭像工作室：沒收集的部件點了放大（彩色、穿在自己設計的小怪獸上）、金幣不夠寫還差多少、兩段確認買下、穿上；新增學習者時只提示', bad);
   }
+  // S1 語速：預設比以前慢（播放 0.75、慢速 0.45）；設定頁有 5 種播放速度與 3 種慢速；選過的照自己選、存起來；舊資料選過的保留
+  {
+    const bad = [];
+    await p.evaluate(() => { window.__rates = []; const orig = speechSynthesis.speak.bind(speechSynthesis); speechSynthesis.speak = u => { window.__rates.push(u.rate); }; });
+    // 瀏覽器把速度存成單精度小數（0.45 會變 0.4499999…），取到小數第 3 位再比
+    const last = () => p.evaluate(() => Math.round(window.__rates[window.__rates.length - 1] * 1000) / 1000);
+    await p.evaluate(() => { leaveActivity(); U.sheet = null; U.rwq = []; delete cur.rate; delete cur.slow; cur.mode = 'full'; S.mode = 'full'; speakEn('Hello'); });
+    if ((await last()) !== 0.75) bad.push('預設播放速度不是 0.75：' + (await last()));
+    await p.evaluate(() => { speakEn('Hello', slowRate()); });
+    if ((await last()) !== 0.45) bad.push('預設慢速不是 0.45：' + (await last()));
+    await p.evaluate(() => { U.view = 'settings'; render(); });
+    const chips = await p.evaluate(() => [...document.querySelectorAll('[data-act=s-rate]')].map(b => b.textContent + (b.classList.contains('on') ? '*' : '')));
+    if (chips.length !== 5 || !chips.includes('稍慢*')) bad.push('播放速度選項不對：' + chips);
+    const slows = await p.evaluate(() => [...document.querySelectorAll('[data-act=s-slow]')].map(b => b.textContent + (b.classList.contains('on') ? '*' : '')));
+    if (slows.length !== 3 || !slows.includes('更慢*')) bad.push('慢速選項不對：' + slows);
+    await p.click('[data-act=s-rate][data-r="0.5"]');
+    await p.evaluate(() => { speakEn('Hi'); });
+    if ((await last()) !== 0.5) bad.push('選了很慢，播放不是 0.5');
+    const saved = await p.evaluate(() => JSON.parse(localStorage.getItem('elp-profiles')).list.find(x => x.id === cur.id).rate);
+    if (saved !== 0.5) bad.push('選的速度沒存起來：' + saved);
+    await p.click('[data-act=s-slow][data-r="0.35"]');
+    await p.evaluate(() => { speakEn('Hi', slowRate()); });
+    if ((await last()) !== 0.35) bad.push('選了超慢，慢速不是 0.35');
+    // 舊資料選過 0.85（以前的稍慢）：照舊用 0.85，設定頁標在最接近的「接近正常」
+    await p.evaluate(() => { cur.rate = 0.85; U.view = 'settings'; render(); speakEn('Hi'); });
+    if ((await last()) !== 0.85) bad.push('舊資料選過的速度被改掉了');
+    const on = await p.evaluate(() => (document.querySelector('[data-act=s-rate].on') || {}).textContent);
+    if (on !== '接近正常') bad.push('舊的 0.85 沒有標在最接近的選項：' + on);
+    const w = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    if (w > 1) bad.push('設定頁超出寬度 ' + w);
+    await p.evaluate(() => { delete cur.rate; delete cur.slow; U.view = 'home'; render(); });
+    result('S1 語速：預設播放 0.75、慢速 0.45；5 種播放速度、3 種慢速；選的會存起來；舊資料選過的保留', bad);
+  }
+
   result('沒有網頁錯誤', errs);
   await b.close(); srv.close();
   process.exit(fail ? 1 : 0);

@@ -10692,8 +10692,12 @@ function learn(keys){
 }
 function dueKeys(){ const n = Date.now(); return Object.keys(S.words).filter(k=>WORDS[k] && S.words[k][1] <= n); }
 function lvl(){ return (cur && cur.level) || 1; }
-function rate(){ return (cur && cur.rate) || 0.85; }
-function slowRate(){ return (cur && cur.slow) || 0.55; }
+/* 語速：沒選過的人用預設（比正常慢一些，小朋友聽得清楚）；選過的照自己選的 */
+const RATE_DEF = 0.75, SLOW_DEF = 0.45;
+const RATES = [[0.5,"很慢"],[0.6,"慢"],[0.75,"稍慢"],[0.9,"接近正常"],[1,"正常"]];
+const SLOW_RATES = [[0.55,"慢一點"],[0.45,"更慢"],[0.35,"超慢"]];
+function rate(){ return (cur && cur.rate) || RATE_DEF; }
+function slowRate(){ return (cur && cur.slow) || SLOW_DEF; }
 function topicDone(t, lv){ return t.sents[lv].filter(s=>S.done[s.id]).length; }
 
 /* ================= 語音 ================= */
@@ -12780,7 +12784,7 @@ function vBank(){
 
 /* ================= 畫面：設定 ================= */
 function vSettings(){
-  const rates = [[0.7,"慢"],[0.85,"稍慢"],[1,"正常"]];
+  const rates = RATES;
   const pid = partnerId();
   return `
   <div class="card">
@@ -12804,7 +12808,7 @@ function vSettings(){
     <div class="label">播放速度</div>
     <div class="chips">${rates.map(([r,t])=>`<button class="chip ${rates.reduce((m,x)=>Math.abs(x[0]-rate())<Math.abs(m-rate())?x[0]:m, rates[0][0])===r?"on":""}" data-act="s-rate" data-r="${r}">${t}</button>`).join("")}</div>
     <div class="label">「慢速」按鈕的速度</div>
-    <div class="chips">${[[0.65,"慢一點"],[0.55,"更慢"],[0.45,"超慢"]].map(([r,t])=>`<button class="chip ${Math.abs(slowRate()-r)<.01?"on":""}" data-act="s-slow" data-r="${r}">${t}</button>`).join("")}</div>
+    <div class="chips">${SLOW_RATES.map(([r,t])=>`<button class="chip ${SLOW_RATES.reduce((m,x)=>Math.abs(x[0]-slowRate())<Math.abs(m-slowRate())?x[0]:m, SLOW_RATES[0][0])===r?"on":""}" data-act="s-slow" data-r="${r}">${t}</button>`).join("")}</div>
     <button class="btn sec small" data-act="say" data-t="Hello! Nice to meet you. How are you today?">${li("speaker",18)} 試聽</button>
   </div>
   <div class="card">
